@@ -105,22 +105,17 @@ GridLayout {
                     root.stateRequested(currentIndex)
             }
 
-            // Touch: the tabs are 44 tall (the DS only does that at density
-            // "touch"; a compact window at comfortable density needs it too).
             LogosTabButton {
                 objectName: "pmui.tab.all"
                 text: qsTr("All"); iconSource: LogosIcons.pages
-                Binding on implicitHeight { when: root.touch; value: root.minTouch }
             }
             LogosTabButton {
                 objectName: "pmui.tab.installed"
                 text: qsTr("Installed")
-                Binding on implicitHeight { when: root.touch; value: root.minTouch }
             }
             LogosTabButton {
                 objectName: "pmui.tab.notInstalled"
                 text: qsTr("Not Installed")
-                Binding on implicitHeight { when: root.touch; value: root.minTouch }
             }
         }
 
@@ -206,9 +201,6 @@ GridLayout {
 
         LogosMenu {
             id: filterMenu
-            // Kept inside the window (a ⋯ at the right edge would otherwise
-            // open its menu half off-screen on a phone).
-            margins: Theme.spacing.small
             objectName: "pmui.filterMenu"
 
             LogosMenuItem {
@@ -315,16 +307,14 @@ GridLayout {
 
         LogosMenu {
             id: moreMenu
-            // Kept inside the window (a ⋯ at the right edge would otherwise
-            // open its menu half off-screen on a phone).
-            margins: Theme.spacing.small
             objectName: "pmui.moreMenu"
 
             LogosMenuItem {
                 objectName: "pmui.moreMenu.showUnavailable"
-                text: root.showUnavailable ? qsTr("Hide unavailable")
-                                           : qsTr("Show unavailable")
-                onTriggered: root.showUnavailableRequested(!root.showUnavailable)
+                text: qsTr("Show unavailable")
+                checkable: true
+                checked: root.showUnavailable
+                onTriggered: root.showUnavailableRequested(checked)
             }
             LogosMenuSeparator {}
             LogosMenuItem {

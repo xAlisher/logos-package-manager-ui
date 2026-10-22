@@ -208,9 +208,6 @@ ListView {
 
     LogosMenu {
         id: cardMenu
-        // Kept inside the window (a ⋯ at the right edge would otherwise
-        // open its menu half off-screen on a phone).
-        margins: Theme.spacing.small
         objectName: "pmui.cardMenu"
         property int rowIndex: -1
         property bool canUninstall: false

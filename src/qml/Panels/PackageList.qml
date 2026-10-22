@@ -306,8 +306,6 @@ LogosTable {
             title: ""
             minWidth: 44
             preferredWidth: 44
-            // No inset: the cell (and its header) is the 44 px target.
-            cellPadding: 0
             alignment: Qt.AlignHCenter | Qt.AlignVCenter
             cellDelegate: uninstallButtonComponent
         }
@@ -711,9 +709,6 @@ LogosTable {
 
     LogosMenu {
         id: rowMenu
-        // Kept inside the window (a ⋯ at the right edge would otherwise
-        // open its menu half off-screen on a phone).
-        margins: Theme.spacing.small
         objectName: "pmui.rowMenu"
         property int rowIndex: -1
         property bool canUninstall: false

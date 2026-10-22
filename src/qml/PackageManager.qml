@@ -39,8 +39,21 @@ Rectangle {
     readonly property int pageMargin: typeof Theme.pageMargin === "function"
         ? Theme.pageMargin(width)
         : (compact ? Theme.spacing.large : expanded ? Theme.spacing.xxlarge : Theme.spacing.xlarge)
-    // Touch rules (44 px targets) apply in compact and at touch density.
-    readonly property bool touch: compact || Theme.density === "touch"
+    // Touch rules (44 px targets) apply in compact and at touch density
+    // (Theme.touch; the fallback is for a DS without it).
+    readonly property bool touch: Theme.touch !== undefined ? Theme.touch
+                                                            : (compact || Theme.density === "touch")
+
+    // This view is its own QML engine with its own Theme: tell it when the
+    // view is phone-narrow, so DS controls floor their targets at 44 here at
+    // any density. Session-only; reset when the view goes away.
+    Binding {
+        target: Theme
+        property: "compactWindow"
+        when: Theme.compactWindow !== undefined
+        value: root.visible && root.width > 0 && root.windowClass === "compact"
+    }
+    Component.onDestruction: if (Theme.compactWindow !== undefined) Theme.compactWindow = false
 
     readonly property bool detailOpen: !!store.selectedPackageDetails
                                        && !!store.selectedPackageDetails.name
@@ -110,8 +123,6 @@ Rectangle {
             // they don't become a rail or a drawer).
             CategorySidebar {
                 visible: root.expanded
-                touch: root.touch
-                minTouch: root.minTouch
                 Layout.preferredWidth: 200
                 Layout.minimumWidth: 160
                 Layout.maximumWidth: 200
@@ -336,14 +347,10 @@ Rectangle {
                             Layout.leftMargin: Theme.spacing.medium
                             Layout.rightMargin: Theme.spacing.medium
                             visible: store.totalCount > 0
-                            // Compact: just "‹ 1 / 3 ›". The hint, page-size chip and «/» go;
-                            // the width is pinned under the full form's minimum so the paginator
-                            // takes its own compact form, and its two arrows are lifted to 44
-                            // below (the DS sizes them for touch only at density "touch", not in
-                            // a compact window).
-                            Layout.fillWidth: !root.compact
-                            Layout.alignment: Qt.AlignHCenter
-                            Layout.preferredWidth: root.compact ? paginator._d.fullMinWidth - 1 : -1
+                            // Compact: just "‹ 1 / 3 ›" (44 px arrows under Theme.touch); the
+                            // hint, page-size chip and «/» go.
+                            Layout.fillWidth: true
+                            forceCompact: root.compact
                             showFirstLast: !root.compact
                             // The hint goes below expanded too: it is what squeezes the page-size
                             // chip off the edge at medium + touch density.
@@ -352,13 +359,6 @@ Rectangle {
                             pageSize: store.pageSize
                             currentPage: store.currentPage
                             pageSizeOptions: root.compact ? [] : [10, 20, 50, 100]
-
-                            Binding { target: paginator.prevButton; when: root.touch; property: "size"; value: root.minTouch }
-                            Binding { target: paginator.prevButton; when: root.touch; property: "Layout.minimumWidth"; value: root.minTouch }
-                            Binding { target: paginator.prevButton; when: root.touch; property: "Layout.maximumWidth"; value: root.minTouch }
-                            Binding { target: paginator.nextButton; when: root.touch; property: "size"; value: root.minTouch }
-                            Binding { target: paginator.nextButton; when: root.touch; property: "Layout.minimumWidth"; value: root.minTouch }
-                            Binding { target: paginator.nextButton; when: root.touch; property: "Layout.maximumWidth"; value: root.minTouch }
 
                             onPageRequested:     function(page) { store.setCurrentPage(page) }
                             onPageSizeRequested: function(size) { store.setPageSize(size) }
