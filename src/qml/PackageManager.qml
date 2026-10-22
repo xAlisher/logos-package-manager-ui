@@ -49,6 +49,7 @@ Rectangle {
     // details. (Esc while the compact search is open folds the search first —
     // LogosSearchToggle handles that key itself.)
     Shortcut {
+        objectName: "pmui.backShortcut"
         sequences: [StandardKey.Back, "Esc"]
         context: Qt.WindowShortcut
         enabled: root.visible && root.compact && root.detailOpen
@@ -397,6 +398,7 @@ Rectangle {
 
         details: store.selectedPackageDetails
         showClose: !root.compact
+        rowsBody: !root.expanded
         touch: root.touch
         minTouch: root.minTouch
         showActions: !root.expanded

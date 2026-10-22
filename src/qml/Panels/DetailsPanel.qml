@@ -23,6 +23,10 @@ Rectangle {
 
     // ✕ in the header. Off when the page shows its own back row.
     property bool showClose: true
+    // Below desktop: the body is label / value rows (LogosListRow) instead of
+    // one formatted text block; long values wrap under their label. Desktop
+    // keeps the text block (and formatDetails, which the UI tests call).
+    property bool rowsBody: false
     property int minTouch: 44
     property bool touch: false
 
@@ -124,6 +128,69 @@ Rectangle {
             }
             return out
         }
+
+        // The same facts as formatDetails, as [{label, value, wrap}] rows.
+        // `wrap` rows (descriptions, hashes, lists) put the value under the
+        // label and wrap it; the rest show it on the right.
+        function detailRows(detail) {
+            if (!detail || !detail.name) return []
+            var rows = []
+            function add(label, value, wrap) {
+                if (value === undefined || value === null || String(value) === "") return
+                rows.push({ label: label, value: String(value), wrap: !!wrap })
+            }
+            var header = (detail.displayName && detail.displayName.length > 0)
+                         ? detail.displayName : detail.name
+            if (detail.name !== header) add(qsTr("Package"), detail.name, true)
+            if (detail.moduleName && detail.moduleName !== detail.name)
+                add(qsTr("Module name"), detail.moduleName, true)
+            add(qsTr("Description"), detail.description || qsTr("No description available"), true)
+            add(qsTr("Type"), detail.type)
+            add(qsTr("Category"), detail.category)
+
+            var repoLabel   = detail.repositoryDisplayName || detail.repositoryName || ""
+            var originLabel = detail.originRepositoryDisplayName
+                              || detail.originRepositoryName || ""
+            if (repoLabel) {
+                if (originLabel && originLabel !== repoLabel)
+                    add(qsTr("Repository"), qsTr("%1 (drawn from %2)").arg(repoLabel).arg(originLabel), true)
+                else
+                    add(qsTr("Repository"), repoLabel, true)
+            }
+
+            var status = detail.installStatus | 0
+            if (status === PackageManagerUi.Installed) {
+                add(qsTr("Status"), qsTr("Installed"))
+                add(qsTr("Installed version"), detail.installedVersion)
+                add(qsTr("Installed hash"), detail.installedHash, true)
+            } else if (status === PackageManagerUi.Installing) {
+                add(qsTr("Status"), qsTr("Installing…"))
+            } else if (status === PackageManagerUi.Failed) {
+                add(qsTr("Status"), qsTr("Failed"))
+                add(qsTr("Error"), detail.errorMessage, true)
+            } else if (status === PackageManagerUi.UpgradeAvailable
+                       || status === PackageManagerUi.DowngradeAvailable
+                       || status === PackageManagerUi.DifferentHash) {
+                add(qsTr("Status"),
+                    status === PackageManagerUi.UpgradeAvailable ? qsTr("Upgrade available")
+                    : status === PackageManagerUi.DowngradeAvailable ? qsTr("Downgrade available")
+                    : qsTr("Different hash"))
+                add(qsTr("Installed version"), detail.installedVersion)
+                add(qsTr("Installed hash"), detail.installedHash, true)
+                add(qsTr("Release version"), detail.version)
+                add(qsTr("Release hash"), detail.hash, true)
+            } else {
+                add(qsTr("Status"), qsTr("Not installed"))
+                add(qsTr("Release version"), detail.version)
+                add(qsTr("Release hash"), detail.hash, true)
+            }
+
+            var deps = detail.dependencies
+            add(qsTr("Dependencies"),
+                deps && deps.length > 0 ? deps.join("\n") : qsTr("None"),
+                deps && deps.length > 0)
+            return rows
+        }
     }
 
     ColumnLayout {
@@ -158,6 +225,7 @@ Rectangle {
 
         // ─── Body: scrollable formatted text ───
         ScrollView {
+            visible: !root.rowsBody
             Layout.fillWidth: true
             Layout.fillHeight: true
             contentWidth: availableWidth
@@ -170,6 +238,57 @@ Rectangle {
                 color: Theme.palette.textSecondary
                 // Wrap (not WordWrap) so a long unbroken hash still wraps.
                 wrapMode: TextEdit.Wrap
+            }
+        }
+
+        // ─── Body as rows (below desktop) ───
+        Flickable {
+            id: rowsFlick
+            objectName: "pmui.DetailsPanel.rows"
+            visible: root.rowsBody
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            contentWidth: width
+            contentHeight: rowsCol.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: LogosScrollBar {}
+
+            ColumnLayout {
+                id: rowsCol
+                width: rowsFlick.width
+                spacing: 0
+
+                LogosText {
+                    Layout.fillWidth: true
+                    Layout.bottomMargin: Theme.spacing.small
+                    text: root.details && root.details.name
+                          ? (root.details.displayName || root.details.name) : ""
+                    font.pixelSize: Theme.typography.subtitleText
+                    font.weight: Theme.typography.weightMedium
+                    color: Theme.palette.text
+                    wrapMode: Text.Wrap
+                }
+
+                Repeater {
+                    model: root.rowsBody ? d.detailRows(root.details) : []
+                    delegate: LogosListRow {
+                        required property var modelData
+                        required property int index
+                        objectName: "pmui.DetailsPanel.row"
+                        Layout.fillWidth: true
+                        // Facts, not destinations: no press feedback.
+                        enabled: false
+                        hoverEnabled: false
+                        leftPadding: 0
+                        rightPadding: 0
+                        title: modelData.label
+                        value: modelData.wrap ? "" : modelData.value
+                        subtitle: modelData.wrap ? modelData.value : ""
+                        subtitleWraps: true
+                        showSeparator: true
+                    }
+                }
             }
         }
 

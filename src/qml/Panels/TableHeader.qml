@@ -183,6 +183,9 @@ GridLayout {
                        ? Theme.palette.primary
                        : Theme.palette.text
             onClicked: filterMenu.popupUnder(filterButton)
+            // Narrowed out of expanded with the menu open: don't leave it
+            // floating where the (now hidden) button used to be.
+            onVisibleChanged: if (!visible) filterMenu.close()
 
             background: Rectangle {
                 radius: Theme.spacing.radiusLarge

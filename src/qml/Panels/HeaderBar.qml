@@ -26,22 +26,29 @@ Item {
     signal searchEdited(string text)
     signal backRequested()
 
+    // The compact search exists only in compact (a Loader), so desktop has
+    // exactly one "Search packages…" bar.
+    readonly property var compactSearch: compactSearchLoader.item
+    readonly property bool searchExpanded: !!compactSearch && compactSearch.expanded
+
     function setSearchText(text) {
         searchBar.text = text
-        compactSearch.text = text
-        if (compact && text.length > 0) compactSearch.expanded = true
+        if (compactSearch) {
+            compactSearch.text = text
+            if (text.length > 0) compactSearch.expanded = true
+        }
     }
 
-    // Carry the query across a class change: unfold the compact search with
-    // it, or hand it back to the full bar.
+    // A query changed elsewhere (filters cleared, a reveal request) reaches
+    // the compact field too.
+    onSearchTextChanged: {
+        if (compactSearch && compactSearch.text !== searchText) compactSearch.text = searchText
+    }
+
+    // Carry the query across a class change: the compact search unfolds with
+    // it (onLoaded below); leaving compact hands it back to the full bar.
     onCompactChanged: {
-        if (compact && searchBar.text.length > 0) {
-            compactSearch.text = searchBar.text
-            compactSearch.expanded = true
-        } else if (!compact) {
-            if (compactSearch.text !== searchBar.text) searchBar.text = compactSearch.text
-            compactSearch.expanded = false
-        }
+        if (!compact && searchBar.text !== root.searchText) searchBar.text = root.searchText
     }
 
     implicitHeight: compact ? compactRow.implicitHeight : wideRow.implicitHeight
@@ -137,7 +144,7 @@ Item {
         }
 
         LogosText {
-            visible: !root.detailOpen && !compactSearch.expanded
+            visible: !root.detailOpen && !root.searchExpanded
             Layout.fillWidth: true
             Layout.preferredHeight: root.minTouch
             verticalAlignment: Text.AlignVCenter
@@ -148,14 +155,26 @@ Item {
             elide: Text.ElideRight
         }
 
-        LogosSearchToggle {
-            id: compactSearch
-            objectName: "pmui.searchToggle"
+        Loader {
+            id: compactSearchLoader
+            active: root.compact
             visible: !root.detailOpen
-            placeholderText: qsTr("Search packages…")
-            onTextChanged: {
-                if (root.compact && text !== root.searchText)
-                    root.searchEdited(text)
+            Layout.fillWidth: root.searchExpanded
+            Layout.preferredWidth: root.searchExpanded ? -1 : root.minTouch
+            Layout.preferredHeight: root.minTouch
+            sourceComponent: LogosSearchToggle {
+                objectName: "pmui.searchToggle"
+                placeholderText: qsTr("Search packages…")
+                onTextChanged: {
+                    if (root.compact && text !== root.searchText)
+                        root.searchEdited(text)
+                }
+            }
+            onLoaded: {
+                if (root.searchText.length > 0) {
+                    item.text = root.searchText
+                    item.expanded = true
+                }
             }
         }
     }
@@ -165,8 +184,8 @@ Item {
         sequence: "Ctrl+K"
         context: Qt.WindowShortcut
         onActivated: {
-            if (root.compact) {
-                compactSearch.open()
+            if (root.compact && root.compactSearch) {
+                root.compactSearch.open()
             } else {
                 searchBar.textInput.forceActiveFocus()
                 searchBar.textInput.selectAll()
