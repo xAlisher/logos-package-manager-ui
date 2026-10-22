@@ -7,14 +7,35 @@ import Logos.Controls
 import Logos.Icons
 import Logos.PackageManagerUi 1.0
 
-// Right-side details panel
+import Controls
+
+// Details of one package. Where it sits is the page's call (docs/RESPONSIVE.md
+// §3.5): beside the table (expanded), a sheet over the table's right side
+// (medium), or pushed full width under "‹ Packages" (compact, no ✕ — the
+// back row closes it). Below expanded the table no longer carries the version
+// dropdown / action / uninstall for every row, so this panel does: an action
+// strip for the open row.
 Rectangle {
     id: root
     objectName: "pmui.DetailsPanel"
 
     property var details: ({})
 
+    // ✕ in the header. Off when the page shows its own back row.
+    property bool showClose: true
+    property int minTouch: 44
+    property bool touch: false
+
+    // Action strip (version · action · uninstall) for row `rowIndex` of
+    // `packagesModel`. Off on desktop, where the table row carries them.
+    property bool showActions: false
+    property var packagesModel: null
+    property int rowIndex: -1
+
     signal closeRequested()
+    signal actionRequested(int index, int action)
+    signal versionChanged(int index, int versionIndex)
+    signal uninstallRequested(int index)
 
     color: Theme.palette.surfaceRaised
     radius: Theme.spacing.radiusXlarge
@@ -124,8 +145,11 @@ Rectangle {
             }
 
             LogosIconButton {
+                objectName: "pmui.DetailsPanel.close"
+                visible: root.showClose
+                Accessible.name: qsTr("Close details")
                 iconSource: LogosIcons.close
-                size: 28
+                size: root.touch ? root.minTouch : 28
                 iconSize: 14
                 iconColor: Theme.palette.textTertiary
                 onClicked: root.closeRequested()
@@ -146,6 +170,111 @@ Rectangle {
                 color: Theme.palette.textSecondary
                 // Wrap (not WordWrap) so a long unbroken hash still wraps.
                 wrapMode: TextEdit.Wrap
+            }
+        }
+
+        // ─── Action strip for the open row (below expanded) ───
+        // Last, like a form's primary action: version · action · uninstall.
+        // One Loader per model row, only the open one active: the replica
+        // model has no "get row i as an object" call, and a delegate's
+        // `model` is exactly what ActionPill and the version list read.
+        Column {
+            Layout.fillWidth: true
+            visible: root.showActions
+            Repeater {
+                model: root.showActions ? root.packagesModel : null
+                delegate: Loader {
+                    required property int index
+                    required property var model
+                    width: parent ? parent.width : 0
+                    active: index === root.rowIndex
+                    visible: active
+                    sourceComponent: actionStrip
+                    property var rowItem: model
+                    property int rowIndex: index
+                }
+            }
+        }
+
+    }
+
+    Component {
+        id: actionStrip
+        ColumnLayout {
+            id: strip
+            readonly property var row: parent ? parent.rowItem : null
+            readonly property int index: parent ? parent.rowIndex : -1
+            readonly property var versions: {
+                const raw = row ? (row.availableVersions || []) : []
+                const out = []
+                for (let i = 0; i < raw.length; ++i)
+                    if (raw[i] && raw[i].version && String(raw[i].version).length > 0)
+                        out.push(raw[i])
+                return out
+            }
+            readonly property bool canUninstall: {
+                if (!row || row.installType !== "user") return false
+                const s = row.installStatus | 0
+                return s === PackageManagerUi.Installed
+                    || s === PackageManagerUi.UpgradeAvailable
+                    || s === PackageManagerUi.DowngradeAvailable
+                    || s === PackageManagerUi.DifferentHash
+            }
+            spacing: Theme.spacing.tiny
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: Theme.spacing.small
+                spacing: Theme.spacing.small
+
+                LogosComboBox {
+                    id: versionCombo
+                    objectName: "pmui.DetailsPanel.version"
+                    visible: strip.versions.length > 0
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: 200
+                    Layout.preferredHeight: root.touch ? root.minTouch : 32
+                    Accessible.name: qsTr("Version")
+                    model: strip.versions.map(v => v.version || "")
+                    currentIndex: strip.row && strip.row.selectedVersionIndex !== undefined
+                                  ? strip.row.selectedVersionIndex : 0
+                    onActivated: function(i) {
+                        if (strip.row && i !== strip.row.selectedVersionIndex)
+                            root.versionChanged(strip.index, i)
+                    }
+                }
+
+                ActionPill {
+                    id: pill
+                    Layout.alignment: Qt.AlignVCenter
+                    modelData: strip.row
+                    onActionRequested: function(action) {
+                        root.actionRequested(strip.index, action)
+                    }
+                }
+
+                Item { Layout.fillWidth: true }
+
+                LogosButton {
+                    objectName: "pmui.DetailsPanel.uninstall"
+                    visible: strip.canUninstall
+                    Layout.preferredHeight: root.touch ? root.minTouch : 32
+                    text: qsTr("Uninstall")
+                    leadingIcon.source: LogosIcons.trash
+                    leadingIcon.size: 16
+                    onClicked: root.uninstallRequested(strip.index)
+                }
+            }
+
+            // The pill's tooltip, visible: what the action changes, or why
+            // it can't run here.
+            LogosText {
+                Layout.fillWidth: true
+                visible: text.length > 0
+                text: pill.helpText
+                color: Theme.palette.textTertiary
+                font.pixelSize: Theme.typography.secondaryText
+                wrapMode: Text.Wrap
             }
         }
     }

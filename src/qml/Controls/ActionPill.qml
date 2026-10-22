@@ -163,6 +163,11 @@ Control {
         }
     }
 
+    // What the tooltip says (the version transition, or why it isn't
+    // available), exposed so touch layouts can print it: a tooltip never
+    // opens without a hover.
+    readonly property string helpText: d.tooltipText(root.modelData, root.action)
+
     hoverEnabled: true
 
     // Click → emit the resolved action; caller routes to the matching
@@ -235,19 +240,28 @@ Control {
             }
         }
 
-        // The badge is the visible click target — wire its MouseArea
-        // through the Action rather than letting the Control's default
-        // pointer handling fire so we get keyboard/Enter support too.
-        MouseArea {
-            anchors.fill: parent
-            enabled: root.runnable
-            cursorShape: Qt.PointingHandCursor
-            onClicked: clickAction.trigger()
-        }
     }
 
+    // The badge is the visible click target — wire its MouseArea through the
+    // Action rather than letting the Control's default pointer handling fire
+    // so we get keyboard/Enter support too. The visual stays 22 px; the hit
+    // area is at least a touch target (44) tall and wide, centred on the
+    // badge (docs/RESPONSIVE.md §4). Rows are taller than 44, so the extra
+    // height never reaches a neighbouring row.
+    MouseArea {
+        id: hitArea
+        objectName: "pmui.ActionPill.hit"
+        anchors.centerIn: parent
+        width: Math.max(parent.width, root.minTouch)
+        height: Math.max(parent.height, root.minTouch)
+        enabled: root.runnable
+        cursorShape: Qt.PointingHandCursor
+        onClicked: clickAction.trigger()
+    }
+    readonly property int minTouch: Theme.minTouchTarget !== undefined ? Theme.minTouchTarget : 44
+
     LogosToolTip {
-        text: d.tooltipText(root.modelData, root.action)
+        text: root.helpText
         placement: LogosToolTip.Top
         visible: root.hovered && text !== ""
     }

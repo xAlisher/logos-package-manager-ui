@@ -41,6 +41,26 @@ GridLayout {
     property bool showUnavailable: false
     signal showUnavailableRequested(bool show)
 
+    // ─── Responsive (docs/RESPONSIVE.md) ───
+    // "compact" | "medium" | "expanded", from the page's own width. Below
+    // expanded there is no categories sidebar: Category and Type become two
+    // dropdowns here, and the three labelled buttons fold into a ⋯ menu
+    // whose items keep their labels (nothing reduced to an unlabelled icon).
+    property string windowClass: "expanded"
+    readonly property bool expanded: windowClass === "expanded"
+    readonly property bool compact: windowClass === "compact"
+    property int minTouch: 44
+    // Compact or touch density: every target here is minTouch high.
+    property bool touch: false
+    readonly property int controlHeight: touch ? minTouch : 40
+
+    property list<string> categories: []
+    property int categoryIndex: 0
+    property list<string> types: []
+    property int typeIndex: -1
+    signal categorySelected(int index)
+    signal typeSelected(int index)
+
     signal reloadClicked()
     // Click on "Install Local Package". The parent QML owns the file picker —
     // this signal only says the user asked for one.
@@ -56,7 +76,8 @@ GridLayout {
 
     columnSpacing: Theme.spacing.large
     rowSpacing: Theme.spacing.medium
-    columns: (leftHalf.implicitWidth + rightHalf.implicitWidth + columnSpacing) <= width
+    columns: root.expanded
+             && (leftHalf.implicitWidth + rightHalf.implicitWidth + columnSpacing) <= width
              ? 2 : 1
 
     // ─── Left half: title + install-state tabs ───
@@ -66,6 +87,7 @@ GridLayout {
         spacing: Theme.spacing.large
 
         LogosText {
+            visible: !root.compact
             text: qsTr("Packages")
             font.pixelSize: Theme.typography.panelTitleText
             font.weight: Theme.typography.weightMedium
@@ -74,7 +96,8 @@ GridLayout {
 
         LogosTabBar {
             id: tabs
-            spacing: Theme.spacing.large
+            objectName: "pmui.stateTabs"
+            spacing: root.compact ? Theme.spacing.medium : Theme.spacing.large
 
             currentIndex: root.stateIndex
             onCurrentIndexChanged: {
@@ -82,9 +105,23 @@ GridLayout {
                     root.stateRequested(currentIndex)
             }
 
-            LogosTabButton { text: qsTr("All"); iconSource: LogosIcons.pages }
-            LogosTabButton { text: qsTr("Installed") }
-            LogosTabButton { text: qsTr("Not Installed") }
+            // Touch: the tabs are 44 tall (the DS only does that at density
+            // "touch"; a compact window at comfortable density needs it too).
+            LogosTabButton {
+                objectName: "pmui.tab.all"
+                text: qsTr("All"); iconSource: LogosIcons.pages
+                Binding on implicitHeight { when: root.touch; value: root.minTouch }
+            }
+            LogosTabButton {
+                objectName: "pmui.tab.installed"
+                text: qsTr("Installed")
+                Binding on implicitHeight { when: root.touch; value: root.minTouch }
+            }
+            LogosTabButton {
+                objectName: "pmui.tab.notInstalled"
+                text: qsTr("Not Installed")
+                Binding on implicitHeight { when: root.touch; value: root.minTouch }
+            }
         }
 
         Item { Layout.fillWidth: true }
@@ -94,17 +131,52 @@ GridLayout {
     RowLayout {
         id: rightHalf
         Layout.fillWidth: true
-        spacing: Theme.spacing.medium
+        spacing: root.compact ? Theme.spacing.small : Theme.spacing.medium
 
-        Item { Layout.fillWidth: root.columns === 2 }
+        Item { visible: root.expanded; Layout.fillWidth: root.columns === 2 }
 
+        // Below expanded: the sidebar's two filters, as dropdowns.
+        LogosComboBox {
+            id: categoryCombo
+            objectName: "pmui.categoryCombo"
+            visible: !root.expanded
+            Layout.fillWidth: true
+            Layout.maximumWidth: root.compact ? -1 : 220
+            Layout.preferredHeight: root.controlHeight
+            model: root.categories
+            currentIndex: root.categoryIndex
+            // Two dropdowns both reading "All" don't say which is which.
+            displayText: currentIndex <= 0 ? qsTr("All categories") : currentText
+            Accessible.name: qsTr("Category")
+            onActivated: function(i) { root.categorySelected(i) }
+        }
+
+        LogosComboBox {
+            id: typeCombo
+            objectName: "pmui.typeCombo"
+            visible: !root.expanded && root.types.length > 0
+            Layout.fillWidth: true
+            Layout.maximumWidth: root.compact ? -1 : 180
+            Layout.preferredHeight: root.controlHeight
+            model: root.types
+            currentIndex: root.typeIndex
+            displayText: currentIndex <= 0 ? qsTr("All types") : currentText
+            Accessible.name: qsTr("Type")
+            onActivated: function(i) { root.typeSelected(i) }
+        }
+
+        Item { visible: root.windowClass === "medium"; Layout.fillWidth: true }
+
+        // Expanded only; below that "Show unavailable" is a checkable item in
+        // the ⋯ menu, which leaves the two dropdowns room for their labels.
         LogosIconButton {
             id: filterButton
             objectName: "pmui.filterButton"
+            visible: root.expanded
             Layout.alignment: Qt.AlignVCenter
-            Layout.preferredWidth: 40
-            Layout.preferredHeight: 40
-            size: 40
+            Layout.preferredWidth: root.controlHeight
+            Layout.preferredHeight: root.controlHeight
+            size: root.controlHeight
             iconSize: 16
             iconSource: Qt.resolvedUrl("../images/filter.svg")
             iconColor: root.showUnavailable
@@ -131,6 +203,9 @@ GridLayout {
 
         LogosMenu {
             id: filterMenu
+            // Kept inside the window (a ⋯ at the right edge would otherwise
+            // open its menu half off-screen on a phone).
+            margins: Theme.spacing.small
             objectName: "pmui.filterMenu"
 
             LogosMenuItem {
@@ -168,12 +243,13 @@ GridLayout {
 
         LogosButton {
             id: installLocalBtn
+            visible: root.expanded
             objectName: "pmui.installLocalButton"
             Layout.fillWidth: true
             Layout.minimumWidth: 120
             Layout.preferredWidth: 180
             Layout.maximumWidth: 180
-            Layout.preferredHeight: 40
+            Layout.preferredHeight: root.controlHeight
             radius: Theme.spacing.radiusLarge
             text: qsTr("Install Local Package")
             leadingIcon.source: LogosIcons.install
@@ -184,12 +260,13 @@ GridLayout {
 
         LogosButton {
             id: reloadBtn
+            visible: root.expanded
             objectName: "pmui.reloadButton"
             Layout.fillWidth: true
             Layout.minimumWidth: 80
             Layout.preferredWidth: 130
             Layout.maximumWidth: 130
-            Layout.preferredHeight: 40
+            Layout.preferredHeight: root.controlHeight
             radius: Theme.spacing.radiusLarge
             text: qsTr("Reload")
             leadingIcon.source: LogosIcons.refresh
@@ -200,15 +277,71 @@ GridLayout {
 
         // Multi-repo: open the Manage Repositories popup.
         LogosButton {
+            objectName: "pmui.manageRepositoriesButton"
+            visible: root.expanded
             Layout.fillWidth: true
             Layout.minimumWidth: 100
             Layout.preferredWidth: 150
             Layout.maximumWidth: 150
-            Layout.preferredHeight: 40
+            Layout.preferredHeight: root.controlHeight
             radius: Theme.spacing.radiusLarge
             text: qsTr("Manage Repositories")
             enabled: !root.isInstalling
             onClicked: root.repositoriesClicked()
+        }
+
+        // Below expanded: Install Local Package / Reload / Manage Repositories,
+        // labelled, behind one ⋯ (44 px on touch).
+        LogosIconButton {
+            id: moreButton
+            objectName: "pmui.moreButton"
+            visible: !root.expanded
+            Layout.alignment: Qt.AlignVCenter
+            Layout.preferredWidth: root.controlHeight
+            Layout.preferredHeight: root.controlHeight
+            size: root.controlHeight
+            iconSize: 18
+            flat: true
+            iconSource: LogosIcons.more
+            // Tinted while unavailable packages are shown: the filter's state
+            // stays visible with its button folded away.
+            iconColor: root.showUnavailable ? Theme.palette.primary : Theme.palette.text
+            Accessible.name: qsTr("More actions")
+            onClicked: moreMenu.popupUnder(moreButton)
+        }
+
+        LogosMenu {
+            id: moreMenu
+            // Kept inside the window (a ⋯ at the right edge would otherwise
+            // open its menu half off-screen on a phone).
+            margins: Theme.spacing.small
+            objectName: "pmui.moreMenu"
+
+            LogosMenuItem {
+                objectName: "pmui.moreMenu.showUnavailable"
+                text: root.showUnavailable ? qsTr("Hide unavailable")
+                                           : qsTr("Show unavailable")
+                onTriggered: root.showUnavailableRequested(!root.showUnavailable)
+            }
+            LogosMenuSeparator {}
+            LogosMenuItem {
+                objectName: "pmui.moreMenu.installLocal"
+                text: qsTr("Install Local Package…")
+                enabled: !root.isInstalling && !root.isLoading
+                onTriggered: root.installLocalClicked()
+            }
+            LogosMenuItem {
+                objectName: "pmui.moreMenu.reload"
+                text: qsTr("Reload")
+                enabled: !root.isInstalling && !root.isLoading
+                onTriggered: root.reloadClicked()
+            }
+            LogosMenuItem {
+                objectName: "pmui.moreMenu.repositories"
+                text: qsTr("Manage Repositories…")
+                enabled: !root.isInstalling
+                onTriggered: root.repositoriesClicked()
+            }
         }
 
         // Single bulk-action button. Currently hidden — the bulk
@@ -222,7 +355,7 @@ GridLayout {
             Layout.minimumWidth: 130
             Layout.preferredWidth: 160
             Layout.maximumWidth: 180
-            Layout.preferredHeight: 40
+            Layout.preferredHeight: root.controlHeight
             radius: Theme.spacing.radiusLarge
             text: root.runnableActionCount > 0
                   ? qsTr("Run Actions (%1)").arg(root.runnableActionCount)

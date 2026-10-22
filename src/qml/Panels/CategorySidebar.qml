@@ -18,6 +18,10 @@ Item {
     property list<string> types: []
     property int currentTypeIndex: -1
 
+    // Touch density: rows are touch targets (44).
+    property bool touch: false
+    property int minTouch: 44
+
     signal categorySelected(int index)
     signal typeSelected(int index)
 
@@ -111,6 +115,7 @@ Item {
 
     component SidebarNavItem: LogosItemDelegate {
         id: cell
+        Binding on implicitHeight { when: root.touch; value: root.minTouch }
         radius: Theme.spacing.radiusLarge
         highlightColor: Theme.palette.backgroundButton
         hoverColor: "transparent"

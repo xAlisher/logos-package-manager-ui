@@ -18,6 +18,19 @@ LogosTable {
     // this maps it back to something human for the header.
     property var repositoryLabels: ({})
 
+    // ─── Responsive (docs/RESPONSIVE.md §3.5) ───
+    //   expanded: every column; with the details panel open beside the
+    //     table, the columns that panel repeats (Type, Source, Size,
+    //     Released, Description) step aside so the rest stay readable.
+    //   medium: the three key columns (Package, Available, Action) plus a
+    //     ⋯ that opens Details / Uninstall; the details sheet shows the rest.
+    //   compact: not used (PackageCards renders rows as cards).
+    property string windowClass: "expanded"
+    property bool detailOpen: false
+    property int minTouch: 44
+    // Compact or touch density: in-cell targets grow to minTouch.
+    property bool touch: false
+
     signal detailsRequested(int index)
     signal selectionToggled(int index, bool checked)
     // Per-row Uninstall — fired from the trash icon in the trailing
@@ -53,6 +66,12 @@ LogosTable {
     QtObject {
         id: d
         property var previousSelection: []
+        // Every column's minimum, Description included (the table's own
+        // width, not its content, decides — no layout feedback).
+        readonly property int fullMinWidth: colPackage.minWidth + colType.minWidth
+            + colInstalled.minWidth + colSource.minWidth + colAvailable.minWidth
+            + colSize.minWidth + colReleased.minWidth + colAction.minWidth
+            + colDescription.minWidth + colUninstall.minWidth
         // Cached role int for "rowAction"; populated lazily on the
         // first query since the model isn't bound yet at component
         // construction time. -1 means "not resolved yet / no model".
@@ -155,43 +174,71 @@ LogosTable {
 
     onSelectionChanged: d.emitDiff()
 
-    columns: [
+    columns: root.windowClass === "medium"
+             ? [colPackage, colAvailable, colAction, colMore]
+             : root.detailOpen
+               ? [colPackage, colInstalled, colAvailable, colAction, colUninstall]
+               : root.width >= d.fullMinWidth
+                 ? [colPackage, colType, colInstalled, colSource, colAvailable,
+                    colSize, colReleased, colAction, colDescription, colUninstall]
+                 // Too narrow for every column's minimum: Description (it
+                 // reads in the details) steps aside instead of the table
+                 // scrolling sideways with the action column off-screen.
+                 : [colPackage, colType, colInstalled, colSource, colAvailable,
+                    colSize, colReleased, colAction, colUninstall]
+
+    // Row height grows with touch so the 44 px cell targets fit with room.
+    rowHeight: root.touch ? Math.max(64, root.minTouch + Theme.spacing.medium) : 64
+
+    // The columns, declared once; `columns` above picks which show.
+    // (Children of the table's data list: non-visual, so they draw nothing.)
+    Item {
+        id: columnDefs
+        visible: false
         LogosTableColumn {
+            id: colPackage
             title: qsTr("Package")
             role: "displayName"
-            minWidth: 200
+            minWidth: root.windowClass === "medium" ? 150 : 200
             preferredWidth: 220
+            // With Description gone the name takes the spare width.
+            fillWidth: root.windowClass === "medium" || root.detailOpen
+                       || root.width < d.fullMinWidth
             sortable: true
             cellDelegate: packageNameCellComponent
-        },
+        }
         // Source-by-row column intentionally absent — the row delegate
         // draws a section header for each source group (Logos Official
         // first, then user repos alphabetically) so we don't repeat
         // the source label on every row.
         LogosTableColumn {
+            id: colType
             title: qsTr("Type")
             role: "type"
             minWidth: 80
             preferredWidth: 90
             sortable: true
-        },
+        }
         LogosTableColumn {
+            id: colInstalled
             title: qsTr("Installed")
             role: "installedVersion"
             minWidth: 80
             preferredWidth: 90
             sortable: true
             cellDelegate: installedVersionCellComponent
-        },
+        }
         LogosTableColumn {
+            id: colSource
             title: qsTr("Source")
             role: "downloadSource"
             minWidth: 60
             preferredWidth: 70
             alignment: Qt.AlignHCenter | Qt.AlignVCenter
             cellDelegate: downloadSourceCellComponent
-        },
+        }
         LogosTableColumn {
+            id: colAvailable
             // Per-row Version dropdown. Populated from
             // rowItem.availableVersions (date-sorted, newest first); the
             // currently selected entry mirrors into VersionRole on
@@ -203,21 +250,23 @@ LogosTable {
             minWidth: 120
             preferredWidth: 130
             cellDelegate: versionCellComponent
-        },
+        }
         // Size and Released describe the version SELECTED in Available —
         // setRowVersion mirrors the pick's `size` and `releasedAt` onto the
         // row, so both change when the dropdown moves. They sit to the right
         // of Available for that reason: to the left of Installed they read as
         // facts about what's on disk, which they are not.
         LogosTableColumn {
+            id: colSize
             title: qsTr("Size")
             role: "size"
             minWidth: 80
             preferredWidth: 90
             sortable: true
             cellDelegate: sizeCellComponent
-        },
+        }
         LogosTableColumn {
+            id: colReleased
             // "Released", not "Date Updated": it's the catalog release date
             // of the selected version, not when this install was last touched.
             title: qsTr("Released")
@@ -226,8 +275,9 @@ LogosTable {
             preferredWidth: 110
             sortable: true
             cellDelegate: dateCellComponent
-        },
+        }
         LogosTableColumn {
+            id: colAction
             // Per-row primary action — resolved against the user's
             // SELECTED dropdown version, not the catalog newest. Drops
             // the static Status badge that used to lie when the user
@@ -237,15 +287,17 @@ LogosTable {
             minWidth: 130
             preferredWidth: 140
             cellDelegate: actionPillComponent
-        },
+        }
         LogosTableColumn {
+            id: colDescription
             title: qsTr("Description")
             role: "description"
             minWidth: 220
             preferredWidth: 240
             fillWidth: true
-        },
+        }
         LogosTableColumn {
+            id: colUninstall
             // Per-row Uninstall (trash icon). Renders only when the
             // row is user-installed; embedded modules and not-installed
             // rows leave the cell blank. Uninstall is intentionally
@@ -254,10 +306,24 @@ LogosTable {
             title: ""
             minWidth: 44
             preferredWidth: 44
+            // No inset: the cell (and its header) is the 44 px target.
+            cellPadding: 0
             alignment: Qt.AlignHCenter | Qt.AlignVCenter
             cellDelegate: uninstallButtonComponent
         }
-    ]
+
+        LogosTableColumn {
+            // Medium: Details + Uninstall behind a visible ⋯ (no hover).
+            id: colMore
+            title: ""
+            minWidth: 56
+            preferredWidth: 56
+            maxWidth: 56
+            cellPadding: 0
+            alignment: Qt.AlignHCenter | Qt.AlignVCenter
+            cellDelegate: moreButtonComponent
+        }
+    }
 
     Component {
         id: actionPillComponent
@@ -531,7 +597,7 @@ LogosTable {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.leftMargin: 6
                 anchors.rightMargin: 6
-                height: Math.min(parent.height - 8, 32)
+                height: root.touch ? root.minTouch : Math.min(parent.height - 8, 32)
                 visible: versionCell.usableVersions.length > 0
                 model: versionCell.usableVersions.map(function(v) {
                     if (!versionCell.hasDuplicateVersions) return v.version || ""
@@ -601,10 +667,12 @@ LogosTable {
         Item {
             visible: d.canUninstall(rowItem)
             LogosIconButton {
+                objectName: "pmui.uninstallButton"
                 anchors.centerIn: parent
-                size: 32
+                size: root.touch ? root.minTouch : 32
                 iconSize: 18
                 iconSource: LogosIcons.trash
+                Accessible.name: qsTr("Uninstall")
                 background: Item {}
                 onClicked: root.uninstallRequested(rowIndex)
                 LogosToolTip {
@@ -613,6 +681,53 @@ LogosTable {
                     visible: parent.hovered
                 }
             }
+        }
+    }
+
+    Component {
+        // Medium: the row's actions behind a visible ⋯ — Details (the
+        // dropped columns live there) and Uninstall when it applies.
+        id: moreButtonComponent
+        Item {
+            LogosIconButton {
+                id: rowMore
+                objectName: "pmui.rowMoreButton"
+                iconColor: Theme.palette.textSecondary
+                anchors.centerIn: parent
+                size: root.minTouch
+                iconSize: 18
+                flat: true
+                iconSource: LogosIcons.more
+                Accessible.name: qsTr("Actions for %1")
+                                 .arg(rowItem ? (rowItem.displayName || "") : "")
+                onClicked: {
+                    rowMenu.rowIndex = rowIndex
+                    rowMenu.canUninstall = d.canUninstall(rowItem)
+                    rowMenu.popupUnder(rowMore)
+                }
+            }
+        }
+    }
+
+    LogosMenu {
+        id: rowMenu
+        // Kept inside the window (a ⋯ at the right edge would otherwise
+        // open its menu half off-screen on a phone).
+        margins: Theme.spacing.small
+        objectName: "pmui.rowMenu"
+        property int rowIndex: -1
+        property bool canUninstall: false
+
+        LogosMenuItem {
+            objectName: "pmui.rowMenu.details"
+            text: qsTr("Details")
+            onTriggered: root.detailsRequested(rowMenu.rowIndex)
+        }
+        LogosMenuItem {
+            objectName: "pmui.rowMenu.uninstall"
+            text: qsTr("Uninstall")
+            enabled: rowMenu.canUninstall
+            onTriggered: root.uninstallRequested(rowMenu.rowIndex)
         }
     }
 }

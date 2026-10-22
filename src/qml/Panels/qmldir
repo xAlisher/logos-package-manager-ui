@@ -6,3 +6,4 @@ PackageList 1.0 PackageList.qml
 PackageRevealRequest 1.0 PackageRevealRequest.qml
 RunActionsConfirm 1.0 RunActionsConfirm.qml
 TableHeader 1.0 TableHeader.qml
+PackageCards 1.0 PackageCards.qml
