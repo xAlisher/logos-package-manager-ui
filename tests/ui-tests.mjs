@@ -245,10 +245,20 @@ test("search: typing into the search bar updates store.searchText", async (app) 
 
 test("search: clearing search resets totalCount to its pre-filter value", async (app) => {
   await waitForPmuiLoaded(app);
-
+  // Read the baseline only once the catalog has loaded: a count taken while
+  // it is still arriving (0, then the live catalog's N) made this assert
+  // "0 after clear" against whatever the catalog held. The test is about
+  // returning to the pre-search count, whatever that count is.
+  await waitForCatalogLoaded(app);
+  await resetStoreFilters(app);
   const totalBefore = await storeProperty(app, "totalCount");
 
-  const search = await app.findByProperty("placeholderText", "Search packages…");
+  // The page's own search bar, by objectName: the placeholder also matches
+  // the bar's inner text field.
+  const search = await app.findByProperty("objectName", "pmui.searchBar");
+  if (!search.matches || search.matches.length === 0) {
+    throw new Error('No object found with objectName "pmui.searchBar"');
+  }
   const searchId = search.matches[0].id;
 
   await app.inspector.send("setProperty", { objectId: searchId, property: "text", value: "nothing-matches-this-zzzzz" });
@@ -366,7 +376,20 @@ test("paginator: applying a filter resets currentPage to 1", async (app) => {
 test("sort: clicking a column header updates store.sortRole", async (app) => {
   await waitForPmuiLoaded(app);
 
-  await app.click("Type");
+  // Click the Type header by objectName, never by visible text: "Type" also
+  // names other things on screen (the shell, the Type filter), and a text
+  // click lands on the first match silently. LogosTable names each header
+  // tap area "headerTapArea"; its delegate scope carries the column.
+  const areas = await app.findByProperty("objectName", "headerTapArea");
+  let typeArea = null;
+  for (const m of areas.matches ?? []) {
+    const res = await app.inspector.send("evaluate", {
+      objectId: m.id, expression: "columnDef ? columnDef.role : ''",
+    });
+    if (res.result === "type") { typeArea = m; break; }
+  }
+  if (!typeArea) throw new Error('No header tap area for the "type" column');
+  await app.inspector.send("click", { objectId: typeArea.id });
   await app.waitFor(
     async () => {
       const role = await storeProperty(app, "sortRole");
@@ -1284,7 +1307,9 @@ test("action pill: the tooltip names the version it would install", async (app) 
         if (installing || runnable.indexOf(action) < 0) return "skip";
         var to = modelData && modelData.version ? String(modelData.version) : "";
         if (to === "") return "skip";
-        var tip = d.tooltipText(modelData, action);
+        // helpText is the pill's public copy of its tooltip text (an
+        // unqualified \`d\` here resolved to another object's d).
+        var tip = helpText;
         return tip.indexOf(to) >= 0 ? "ok" : ("missing|" + tip + "|" + to);
       })()`,
     });
